@@ -14,6 +14,7 @@ export interface ColorCategory {
 
 export interface ScheduleEvent {
   id: string
+  seriesId?: string
   day: DayOfWeek
   startMin: number // 整数分钟，范围 [0, 1425]，如 08:30 => 510
   endMin: number // 整数分钟，范围 [15, 1440]，严格满足 endMin >= startMin + 15
@@ -39,7 +40,14 @@ export interface ScheduleSettings {
   snapMinutes: SnapMinutes // 默认 15
   density: Density // 默认 'comfortable'
   theme: ThemeId // 默认 'clear'
-  showLegend: boolean // 默认 true
+  showLegend: boolean
+  cardStyle?: 'soft' | 'outline' | 'solid'
+  fit?: boolean
+  showNow?: boolean
+  fontSize?: number
+  radius?: number
+  showTime?: boolean
+  showLocation?: boolean // 默认 true
 }
 
 export interface WeeklySchedule {

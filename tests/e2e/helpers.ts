@@ -2,7 +2,10 @@ import { expect, type Page, type Locator } from '@playwright/test'
 import type { WorkspaceData } from '../../src/types/schedule'
 import { key } from '../../src/storage/localStore'
 export const btn = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
-export const raw = (p: Page) => p.evaluate((key) => localStorage.getItem(key), key)
+export async function raw(p: Page) {
+  await p.locator('.app:not([data-save="pending"])').waitFor()
+  return p.evaluate((key) => localStorage.getItem(key), key)
+}
 export const data = async (p: Page): Promise<WorkspaceData> => JSON.parse((await raw(p))!)
 export async function current(p: Page) {
   const w = await data(p)

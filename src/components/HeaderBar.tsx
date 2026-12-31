@@ -12,14 +12,14 @@ import {
   Trash2,
   Pencil,
   Eraser,
+  History,
 } from 'lucide-react'
 import type { WorkspaceData } from '../types/schedule'
-import type { History } from '../domain/history'
 import type { ScheduleAction } from './ScheduleModal'
-export type Action = ScheduleAction | 'copy' | 'import' | 'export' | 'print'
+export type Action = ScheduleAction | 'copy' | 'import' | 'export' | 'print' | 'versions'
 interface Props {
   data: WorkspaceData
-  history: History
+  history: { past: unknown[]; future: unknown[] }
   saved: boolean
   select: (id: string) => void
   act: (v: Action) => void
@@ -61,6 +61,10 @@ export function HeaderBar({ data, history, saved, select, act, travel }: Props) 
           <button onClick={() => act('copy')}>
             <Copy />
             复制周日程
+          </button>
+          <button onClick={() => act('versions')}>
+            <History />
+            历史版本
           </button>
           <button onClick={() => act('clear')}>
             <Eraser />

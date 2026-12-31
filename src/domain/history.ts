@@ -1,11 +1,10 @@
 import type { ScheduleEvent } from '../types/schedule'
-type Snapshot = ScheduleEvent[]
-export type History = { past: Snapshot[]; future: Snapshot[] }
-export const empty: History = { past: [], future: [] }
-export function push(h: History, current: Snapshot): History {
+export type History<T = ScheduleEvent[]> = { past: T[]; future: T[] }
+export const empty: History<never> = { past: [], future: [] }
+export function push<T>(h: History<T>, current: T): History<T> {
   return { past: [...h.past.slice(-49), current], future: [] }
 }
-export function step(h: History, current: Snapshot, action: 'undo' | 'redo') {
+export function step<T>(h: History<T>, current: T, action: 'undo' | 'redo') {
   const from = action === 'undo' ? 'past' : 'future'
   const to = action === 'undo' ? 'future' : 'past'
   const events = h[from].at(-1)

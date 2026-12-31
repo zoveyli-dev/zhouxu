@@ -1,11 +1,11 @@
 import { it, expect } from 'vitest'
-import { push, empty, step } from '../../src/domain/history'
+import { push, empty, step, type History } from '../../src/domain/history'
 import { initial, makeSchedule } from '../../src/domain/constants'
 import { append } from '../../src/domain/backup'
 import { reducer } from '../../src/state/useWorkspace'
 it('AC-05 仅保留最近 50 步，撤销后编辑清空重做栈', () => {
   const e = initial().schedules[0].events[0]
-  let h = empty
+  let h: History = empty
   for (let i = 0; i < 60; i++) h = push(h, [{ ...e, title: String(i) }])
   expect(h.past).toHaveLength(50)
   expect(h.past[0][0].title).toBe('10')

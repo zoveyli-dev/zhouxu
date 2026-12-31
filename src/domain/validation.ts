@@ -30,6 +30,12 @@ export function validSettings(s: ScheduleSettings) {
     [15, 30].includes(s.snapMinutes) &&
     ['compact', 'comfortable', 'spacious'].includes(s.density) &&
     ['clear', 'warm', 'night', 'mint'].includes(s.theme) &&
+    [s.fit, s.showNow, s.showTime, s.showLocation].every(
+      (v) => v === undefined || typeof v === 'boolean',
+    ) &&
+    (s.cardStyle === undefined || ['soft', 'outline', 'solid'].includes(s.cardStyle)) &&
+    (s.fontSize === undefined || [12, 13, 14, 15, 16].includes(s.fontSize)) &&
+    (s.radius === undefined || [0, 4, 8, 12].includes(s.radius)) &&
     typeof s.showLegend === 'boolean'
   )
 }
@@ -37,6 +43,7 @@ export function validEvent(e: ScheduleEvent) {
   return (
     !!e &&
     named(e.id) &&
+    (e.seriesId === undefined || named(e.seriesId)) &&
     day(e.day) &&
     validSlot(e.startMin, e.endMin) &&
     named(e.title) &&

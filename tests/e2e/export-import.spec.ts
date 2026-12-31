@@ -10,13 +10,11 @@ async function download(p: Page, label: string) {
 }
 async function upload(p: Page, kind: 'json' | 'ics', buffer: Buffer) {
   const json = kind === 'json'
-  await p
-    .getByLabel(json ? '选择备份文件' : '选择日历文件')
-    .setInputFiles({
-      name: '还原.' + kind,
-      mimeType: json ? 'application/json' : 'text/calendar',
-      buffer,
-    })
+  await p.getByLabel(json ? '选择备份文件' : '选择日历文件').setInputFiles({
+    name: '还原.' + kind,
+    mimeType: json ? 'application/json' : 'text/calendar',
+    buffer,
+  })
 }
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -39,6 +37,9 @@ test('AC-12 写入超限提示导出且内存中仍可编辑', async ({ page: p 
 test('AC-09 高清完整 PNG、单页横向 PDF、打印隐藏工具栏并保留色块', async ({ page: p }) => {
   await btn(p, '全天').click()
   await btn(p, '导出').click()
+  await expect(p.getByLabel('包含备注')).not.toBeChecked()
+  await p.getByLabel('包含备注').check()
+  await p.getByLabel('包含待办').check()
   const png = await download(p, '高清图片 PNG')
   expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   expect(png.readUInt32BE(16)).toBe(2560)
@@ -71,7 +72,8 @@ test('AC-09 高清完整 PNG、单页横向 PDF、打印隐藏工具栏并保留
     'data:image/png;base64,' + png.toString('base64'),
   )
   expect(sample).toEqual([233, 237, 244, 255])
-  await p.getByLabel('包含待办和备注').uncheck()
+  await p.getByLabel('包含备注').uncheck()
+  await p.getByLabel('包含待办').uncheck()
   const short = await download(p, '高清图片 PNG')
   expect(short.readUInt32BE(20)).toBeLessThan(png.readUInt32BE(20))
   const pdf = await download(p, '文档 PDF')

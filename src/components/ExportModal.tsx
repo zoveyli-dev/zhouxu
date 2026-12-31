@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useLayoutEffect } from 'react'
 import { Image, FileText, Printer, CalendarDays, Database } from 'lucide-react'
 import type { WorkspaceData, WeeklySchedule } from '../types/schedule'
 import { backup, importBackup, append } from '../domain/backup'
 import { calendar, parseCalendar } from '../domain/ics'
 import { makeSchedule } from '../domain/constants'
-import { download, exportImage } from '../services/exporter'
+import { download, exportImage, renderImage } from '../services/exporter'
 import { Modal } from './Modal'
 import { ExportStage } from './ExportStage'
 interface Props {
@@ -15,21 +15,46 @@ interface Props {
   replace: (w: WorkspaceData, reset: boolean) => void
   add: (events: WeeklySchedule['events']) => void
   report: (msg: string) => void
-  print: (legend: boolean, extras: boolean) => void
+  print: (legend: boolean, extras: boolean, full: boolean, todos: boolean) => void
 }
 export function ExportModal({ s, data, mode, close, replace, add, report, print }: Props) {
   const [legend, setLegend] = useState(s.settings.showLegend),
-    [extras, setExtras] = useState(true)
+    [extras, setExtras] = useState(false)
+  const [todos, setTodos] = useState(false)
+  const [full, setFull] = useState(false)
+  const [size, setSize] = useState('')
+  const [image, preview] = useState('')
   const [target, setTarget] = useState('merge'),
     [dest, setDest] = useState('current')
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const stage = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = stage.current?.firstElementChild as HTMLElement | null
+    if (!node) return
+    let canceled = false
+    preview('')
+    setError('')
+    const timer = setTimeout(() => {
+      if (!node.offsetWidth) return
+      renderImage(node, size)
+        .then((src) => {
+          if (!canceled) preview(src)
+        })
+        .catch(() => {
+          if (!canceled) setError('预览生成失败，请缩短备注或调整范围后重试。')
+        })
+    }, 100)
+    return () => {
+      canceled = true
+      clearTimeout(timer)
+    }
+  }, [s, legend, extras, full, todos, size, mode])
   async function render(kind: 'png' | 'pdf') {
     setBusy(true)
     setError('')
     try {
-      await exportImage(stage.current!.firstElementChild as HTMLElement, s.name, kind)
+      await exportImage(image, s.name + (size ? ' · ' + size : ''), kind)
     } catch {
       setError('生成失败，请缩短备注或调整显示范围后重试。')
     } finally {
@@ -75,36 +100,68 @@ export function ExportModal({ s, data, mode, close, replace, add, report, print 
         if (!busy) close()
       }}
     >
+      {mode === 'export' && (
+        <div className="proof">
+          {image ? <img src={image} alt="导出预览" /> : <p>{error || '正在生成预览…'}</p>}
+        </div>
+      )}
       <fieldset className="transfer" disabled={busy}>
         {mode === 'export' ? (
           <>
             <h3>图片与打印</h3>
-            <p>使用当前显示的星期和时段，包含完整网格。</p>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                导出范围
+                <select
+                  value={full ? 'all' : 'view'}
+                  onChange={(e) => setFull(e.target.value === 'all')}
+                >
+                  <option value="view">当前视图</option>
+                  <option value="all">完整周</option>
+                </select>
+              </label>
+              <label>
+                导出规格
+                <select value={size} onChange={(e) => setSize(e.target.value)}>
+                  <option value="">标准 · 2 倍高清</option>
+                  {['1920x1080', '2560x1440', '3840x2160', '1170x2532', '1080x2400'].map((v, i) => (
+                    <option value={v} key={v}>
+                      {i < 3 ? '桌面' : '手机'} · {v.replace('x', ' × ')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <div className="flex gap-5">
               <label className="check">
                 <input type="checkbox" checked={legend} onChange={() => setLegend(!legend)} />
                 包含图例
               </label>
               <label className="check">
+                <input type="checkbox" checked={todos} onChange={() => setTodos(!todos)} />
+                包含待办
+              </label>
+              <label className="check">
                 <input type="checkbox" checked={extras} onChange={() => setExtras(!extras)} />
-                包含待办和备注
+                包含备注
               </label>
             </div>
             <div className="choices">
-              <button onClick={() => render('png')}>
+              <button disabled={!image} onClick={() => render('png')}>
                 <Image />
-                高清图片 PNG
+                {size ? '下载壁纸 PNG' : '高清图片 PNG'}
               </button>
-              <button onClick={() => render('pdf')}>
+              <button disabled={!image} onClick={() => render('pdf')}>
                 <FileText />
                 文档 PDF
               </button>
-              <button onClick={() => print(legend, extras)}>
+              <button disabled={!!size} onClick={() => print(legend, extras, full, todos)}>
                 <Printer />
                 打印
               </button>
             </div>
             <h3>备份与日历</h3>
+            <p className="hint">JSON 保存全部字段，ICS 包含日程备注，均不受上方选项影响。</p>
             <button
               onClick={() =>
                 download(
@@ -193,7 +250,15 @@ export function ExportModal({ s, data, mode, close, replace, add, report, print 
       </fieldset>
       {mode === 'export' && (
         <div className="offscreen" aria-hidden="true" ref={stage}>
-          <ExportStage s={s} legend={legend} extras={extras} />
+          <ExportStage
+            s={s}
+            legend={legend}
+            extras={extras}
+            todos={todos}
+            full={full}
+            wall={!!size}
+            phone={['1170x2532', '1080x2400'].includes(size)}
+          />
         </div>
       )}
     </Modal>

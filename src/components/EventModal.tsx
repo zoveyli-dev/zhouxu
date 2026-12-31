@@ -17,26 +17,57 @@ export function EventModal({ s, event, close, save }: Props) {
     [end, setEnd] = useState(format(event.endMin))
   const [selected, setSelected] = useState<DayOfWeek[]>([event.day])
   const [error, setError] = useState('')
+  const [groupDays, setGroupDays] = useState<DayOfWeek[]>(() =>
+    Array.from(new Set(s.events.filter((e) => e.seriesId === event.seriesId).map((e) => e.day))),
+  )
+  const [scope, setScope] = useState('one')
+  const [linked, setLinked] = useState(true)
+  const siblings = draft.seriesId ? s.events.filter((e) => e.seriesId === draft.seriesId) : []
+  const all = siblings.length > 1 && scope === 'all'
   const editing = !!draft.id
-  const remaining = s.events.filter((e) => e.id !== draft.id)
+  const remaining = s.events.filter((e) =>
+    all ? e.seriesId !== draft.seriesId : e.id !== draft.id,
+  )
   function submit() {
     const startMin = parseTime(start),
       endMin = parseTime(end)
     if (!draft.title.trim()) return setError('请填写日程标题')
-    if (!selected.length) return setError('请至少选择一天')
+    if (!(all ? groupDays : selected).length) return setError('请至少选择一天')
     if (!Number.isFinite(startMin + endMin)) return setError('请输入 00:00 至 24:00 之间的时间')
     if (endMin <= startMin) return setError('结束时间必须晚于开始时间')
     if (!validSlot(startMin, endMin)) return setError('日程时长不能少于 15 分钟')
     const updated = { ...draft, title: draft.title.trim(), startMin, endMin }
     if (editing) {
-      const changed = { ...updated, day: selected[0] }
+      if (all) {
+        const patch: Partial<ScheduleEvent> = {}
+        for (const field of ['title', 'location', 'notes', 'colorId'] as const)
+          if (updated[field] !== event[field]) Object.assign(patch, { [field]: updated[field] })
+        if (startMin !== event.startMin || endMin !== event.endMin)
+          Object.assign(patch, { startMin, endMin })
+        const extra = groupDays.filter((d) => !siblings.some((e) => e.day === d))
+        const keep = s.events.filter(
+          (e) => e.seriesId !== draft.seriesId || groupDays.includes(e.day),
+        )
+        if (!Object.keys(patch).length && !extra.length && keep.length === s.events.length)
+          return close()
+        return save([
+          ...keep.map((e) => (e.seriesId === draft.seriesId ? { ...e, ...patch } : e)),
+          ...extra.map((day) => ({ ...updated, id: uid(), day })),
+        ])
+      }
+      const changed = {
+        ...updated,
+        day: selected[0],
+        seriesId: scope === 'detach' ? undefined : updated.seriesId,
+      }
       if ((Object.keys(changed) as (keyof ScheduleEvent)[]).every((k) => changed[k] === event[k])) {
         close()
         return
       }
       save(s.events.map((e) => (e.id === draft.id ? changed : e)))
     } else {
-      save([...s.events, ...selected.map((day) => ({ ...updated, day, id: uid() }))])
+      const seriesId = linked && selected.length > 1 ? uid() : undefined
+      save([...s.events, ...selected.map((day) => ({ ...updated, day, id: uid(), seriesId }))])
     }
   }
   return (
@@ -56,22 +87,38 @@ export function EventModal({ s, event, close, save }: Props) {
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
           />
         </label>
+        {siblings.length > 1 && (
+          <label>
+            应用范围
+            <select aria-label="应用范围" value={scope} onChange={(e) => setScope(e.target.value)}>
+              <option value="one">仅此项</option>
+              <option value="all">全部关联日程（{siblings.length} 项）</option>
+              <option value="detach">此项解除关联</option>
+            </select>
+          </label>
+        )}
         <fieldset>
-          <legend>{editing ? '星期' : '星期（可多选）'}</legend>
+          <legend>{editing && !all ? '星期' : '星期（可多选）'}</legend>
           <div className="choices">
             {days.map((d) => (
               <button
                 type="button"
-                aria-pressed={selected.includes(d)}
+                aria-pressed={all ? groupDays.includes(d) : selected.includes(d)}
                 key={d}
                 onClick={() =>
-                  setSelected(
-                    editing
-                      ? [d]
-                      : selected.includes(d)
-                        ? selected.filter((v) => v !== d)
-                        : [...selected, d],
-                  )
+                  all
+                    ? setGroupDays(
+                        groupDays.includes(d)
+                          ? groupDays.filter((day) => day !== d)
+                          : [...groupDays, d],
+                      )
+                    : setSelected(
+                        editing
+                          ? [d]
+                          : selected.includes(d)
+                            ? selected.filter((v) => v !== d)
+                            : [...selected, d],
+                      )
                 }
               >
                 {weekdays[d]}
@@ -79,6 +126,12 @@ export function EventModal({ s, event, close, save }: Props) {
             ))}
           </div>
         </fieldset>
+        {!editing && selected.length > 1 && (
+          <label className="check">
+            <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.target.checked)} />
+            关联这些日程，方便统一修改
+          </label>
+        )}
         <div className="grid grid-cols-2 gap-4">
           {['开始时间', '结束时间'].map((label, i) => (
             <label key={label}>
@@ -135,11 +188,24 @@ export function EventModal({ s, event, close, save }: Props) {
         <footer>
           {editing && (
             <>
-              <button type="button" className="red" onClick={() => save(remaining)}>
+              <button
+                type="button"
+                className="red"
+                onClick={() => {
+                  if (!all || confirm('删除全部 ' + siblings.length + ' 项关联日程？'))
+                    save(remaining)
+                }}
+              >
                 <Trash2 />
-                删除
+                {all ? '删除全部关联' : '删除'}
               </button>
-              <button type="button" onClick={() => setDraft({ ...draft, id: '' })}>
+              <button
+                type="button"
+                onClick={() => {
+                  setScope('one')
+                  setDraft({ ...draft, id: '', seriesId: undefined })
+                }}
+              >
                 <Copy />
                 复制
               </button>

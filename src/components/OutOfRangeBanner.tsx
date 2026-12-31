@@ -15,7 +15,7 @@ export function OutOfRangeBanner({
       {count > 0 && (
         <span>
           {count} 项日程超出显示时段（隐藏 {hidden} 项，部分显示 {clipped} 项）
-          <button className="link" onClick={() => change(expand(s.events))}>
+          <button className="link" onClick={() => change(expand(s.events, s.settings))}>
             一键展开时段
           </button>
         </span>

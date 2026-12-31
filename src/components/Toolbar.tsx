@@ -5,6 +5,8 @@ import {
   SlidersHorizontal,
   ChevronDown,
   PanelRight,
+  Maximize,
+  Shrink,
   Palette,
   Check,
 } from 'lucide-react'
@@ -17,8 +19,9 @@ type Props = {
   change: (v: Partial<ScheduleSettings>) => void
   side: boolean
   toggle: () => void
+  focus?: () => void
 }
-export function Toolbar({ settings: s, change, side, toggle }: Props) {
+export function Toolbar({ settings: s, change, side, toggle, focus }: Props) {
   const [error, setError] = useState('')
   useEffect(() => setError(''), [s.startHour, s.endHour])
   function range(startHour: number, endHour: number) {
@@ -161,6 +164,14 @@ export function Toolbar({ settings: s, change, side, toggle }: Props) {
             />
             显示图例
           </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.showNow !== false}
+              onChange={(e) => change({ showNow: e.target.checked })}
+            />
+            今天与当前时间线
+          </label>
         </div>
       </details>
       <details className="menu">
@@ -185,6 +196,17 @@ export function Toolbar({ settings: s, change, side, toggle }: Props) {
           ))}
         </div>
       </details>
+      <button
+        title="自适应全周"
+        aria-label="自适应全周"
+        aria-pressed={!!s.fit}
+        onClick={() => change({ fit: !s.fit })}
+      >
+        <Shrink />
+      </button>
+      <button title="专注全屏" aria-label="专注全屏" onClick={focus}>
+        <Maximize />
+      </button>
       <i className="divider" />
       <button
         title={side ? '收起侧栏' : '展开侧栏'}

@@ -49,10 +49,18 @@ export function outside(events: ScheduleEvent[], s: ScheduleSettings) {
     hiddenByDay: events.filter((e) => !s.visibleDays.includes(e.day)).length,
   }
 }
-export function expand(events: ScheduleEvent[]) {
+export function expand(
+  events: ScheduleEvent[],
+  range?: Pick<ScheduleSettings, 'startHour' | 'endHour'>,
+) {
+  if (!events.length) return { startHour: range?.startHour ?? 8, endHour: range?.endHour ?? 22 }
   return {
-    startHour: Math.floor(events.reduce((m, e) => Math.min(m, e.startMin), 1440) / 60),
-    endHour: Math.ceil(events.reduce((m, e) => Math.max(m, e.endMin), 0) / 60),
+    startHour: Math.floor(
+      events.reduce((m, e) => Math.min(m, e.startMin), (range?.startHour ?? 24) * 60) / 60,
+    ),
+    endHour: Math.ceil(
+      events.reduce((m, e) => Math.max(m, e.endMin), (range?.endHour ?? 0) * 60) / 60,
+    ),
   }
 }
 export function move(event: ScheduleEvent, day: DayOfWeek, minute: number) {

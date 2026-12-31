@@ -1,30 +1,34 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Minimize } from 'lucide-react'
+import { Board } from './components/Board'
+import { Versions } from './components/Versions'
 import type { ScheduleEvent, ScheduleSettings } from './types/schedule'
 import { makeSchedule } from './domain/constants'
-import { visible } from './domain/time'
 import { append, cloneSchedule, removeCurrent } from './domain/backup'
 import { useWorkspace } from './state/useWorkspace'
 import { HeaderBar, type Action } from './components/HeaderBar'
 import { Toolbar } from './components/Toolbar'
 import { ScheduleModal, type ScheduleAction } from './components/ScheduleModal'
-import { WeeklyGrid } from './components/WeeklyGrid'
 import { EventModal } from './components/EventModal'
 import { SidebarPanel } from './components/SidebarPanel'
-import { LegendBar } from './components/LegendBar'
 import { ExportModal } from './components/ExportModal'
 import { ExportStage } from './components/ExportStage'
 import { OutOfRangeBanner } from './components/OutOfRangeBanner'
 import { Toast } from './components/Toast'
 
 export function App() {
-  const { data, current: s, edit, replace, saved, travel, notice, history } = useWorkspace()
+  const { data, current: s, edit, replace, saved, status, travel, notice, history } = useWorkspace()
   const [side, setSide] = useState(() => window.innerWidth > 1000)
-  const [modal, setModal] = useState<ScheduleAction | 'export' | 'import'>()
+  const [modal, setModal] = useState<ScheduleAction | 'versions' | 'export' | 'import'>()
   const [event, setEvent] = useState<ScheduleEvent>()
   const [message, report] = useState(notice)
   const dismiss = useCallback(() => report(''), [])
-  const [printing, setPrinting] = useState<{ legend: boolean; extras: boolean }>()
+  const [printing, setPrinting] = useState<{
+    legend: boolean
+    extras: boolean
+    full: boolean
+    todos: boolean
+  }>()
   function close() {
     setModal(undefined)
     setEvent(undefined)
@@ -32,12 +36,29 @@ export function App() {
   function settings(patch: Partial<ScheduleSettings>) {
     edit({ settings: { ...s.settings, ...patch } })
   }
-  function commit(item: ScheduleEvent) {
-    edit({ events: s.events.map((e) => (e.id === item.id ? item : e)) })
+  const [focus, setFocus] = useState(false)
+  function leave() {
+    setFocus(false)
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
   }
-  function print(legend = s.settings.showLegend, extras = true) {
+  useEffect(() => {
+    function exit() {
+      if (!document.fullscreenElement) setFocus(false)
+    }
+    function esc(e: KeyboardEvent) {
+      if (focus && e.key === 'Escape' && !document.querySelector('dialog[open],.preview,.batch'))
+        leave()
+    }
+    document.addEventListener('fullscreenchange', exit)
+    window.addEventListener('keydown', esc, true)
+    return () => {
+      document.removeEventListener('fullscreenchange', exit)
+      window.removeEventListener('keydown', esc, true)
+    }
+  }, [focus])
+  function print(legend = s.settings.showLegend, extras = false, full = false, todos = false) {
     close()
-    setPrinting({ legend, extras })
+    setPrinting({ legend, extras, full, todos })
   }
   useEffect(() => {
     if (printing) {
@@ -61,6 +82,7 @@ export function App() {
     }
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') menus()
+      if (document.querySelector('dialog[open]')) return
       if (
         event ||
         modal ||
@@ -83,63 +105,92 @@ export function App() {
     }
   }, [event, modal, travel])
   return (
-    <div className="app" data-theme={s.settings.theme}>
-      <HeaderBar
-        data={data}
-        history={history}
-        travel={travel}
-        saved={saved}
-        select={(activeScheduleId) => replace({ ...data, activeScheduleId })}
-        act={act}
-      />
-      {!saved && (
-        <div role="alert" className="notice no-print">
-          无法保存到本机，请清理浏览器存储空间或立即导出备份。
-        </div>
+    <div className="app" data-save={status} data-theme={s.settings.theme}>
+      {!focus && (
+        <HeaderBar
+          data={data}
+          history={history}
+          travel={travel}
+          saved={saved}
+          select={(activeScheduleId) => replace({ ...data, activeScheduleId })}
+          act={act}
+        />
       )}
-      <Toolbar
-        key={s.id}
-        settings={s.settings}
-        change={settings}
-        side={side}
-        toggle={() => setSide(!side)}
-      />
-      <OutOfRangeBanner s={s} change={settings} />
+      {status === 'conflict' ? (
+        <div role="alert" className="notice no-print">
+          其他标签页已更新，已暂停保存。请先导出本页未保存内容。
+          <button className="link" onClick={() => setModal('export')}>
+            导出本页
+          </button>
+          <button
+            onClick={() => {
+              if (confirm('放弃本页未保存的更改，加载最新数据？')) location.reload()
+            }}
+          >
+            加载最新数据
+          </button>
+        </div>
+      ) : status === 'limited' ? (
+        <div className="notice no-print">本机空间有限，部分历史版本未保留，请导出备份。</div>
+      ) : (
+        status === 'failed' && (
+          <div role="alert" className="notice no-print">
+            无法保存到本机，请清理浏览器存储空间或立即导出备份。
+          </div>
+        )
+      )}
+      {focus ? (
+        <div className="focus-head no-print">
+          <strong>{s.name}</strong>
+          <button onClick={leave}>
+            <Minimize />
+            退出专注全屏
+          </button>
+        </div>
+      ) : (
+        <Toolbar
+          focus={() => {
+            setFocus(true)
+            void document.documentElement.requestFullscreen?.().catch(() => {})
+          }}
+          key={s.id}
+          settings={s.settings}
+          change={settings}
+          side={side}
+          toggle={() => setSide(!side)}
+        />
+      )}
+      {!focus && <OutOfRangeBanner s={s} change={settings} />}
       <main>
-        <section className="board" key={s.id}>
-          <div className="scroller">
-            <WeeklyGrid s={s} open={setEvent} commit={commit} />
-          </div>
-          <div className="board-foot flex items-center">
-            {s.settings.showLegend && <LegendBar s={s} edit={edit} />}
-            <span className="grow" />
-            <button
-              className="link no-print"
-              onClick={() =>
-                setEvent({
-                  id: '',
-                  title: '',
-                  day: visible(s.settings)[0],
-                  startMin: s.settings.startHour * 60,
-                  endMin: s.settings.startHour * 60 + 60,
-                  colorId: s.categories[0].id,
-                })
-              }
-            >
-              <Plus />
-              添加日程
-            </button>
-          </div>
-        </section>
-        {side && (
+        <Board key={s.id} s={s} edit={edit} focus={focus} open={setEvent} report={report} />
+        {!focus && side && (
           <>
             <button className="scrim" aria-label="收起抽屉" onClick={() => setSide(false)} />
-            <SidebarPanel key={'side' + s.id} s={s} edit={edit} close={() => setSide(false)} />
+            <SidebarPanel
+              locate={(id) => {
+                if (window.innerWidth <= 1000) setSide(false)
+                const block = Array.from(
+                  document.querySelectorAll<HTMLElement>('.board .event'),
+                ).find((el) => el.dataset.id === id)
+                block?.scrollIntoView({ block: 'center', inline: 'center' })
+                block?.focus()
+                block?.animate(
+                  [{ outline: '3px solid var(--accent)' }, { outline: '3px solid transparent' }],
+                  { duration: 1800 },
+                )
+              }}
+              key={'side' + s.id}
+              s={s}
+              edit={edit}
+              close={() => setSide(false)}
+            />
           </>
         )}
       </main>
       {modal &&
-        (modal === 'export' || modal === 'import' ? (
+        (modal === 'versions' ? (
+          <Versions restore={(data) => replace(data, true)} close={close} />
+        ) : modal === 'export' || modal === 'import' ? (
           <ExportModal
             s={s}
             data={data}
@@ -180,7 +231,9 @@ export function App() {
         <ExportStage
           s={s}
           legend={printing?.legend ?? s.settings.showLegend}
-          extras={printing?.extras ?? true}
+          extras={printing?.extras ?? false}
+          full={printing?.full}
+          todos={printing?.todos ?? false}
           print
         />
       </div>

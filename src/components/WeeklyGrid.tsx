@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Clock3 } from 'lucide-react'
 import type { WeeklySchedule, ScheduleEvent } from '../types/schedule'
-import { heights, weekdays } from '../domain/constants'
+import { heights, weekdays, uid } from '../domain/constants'
 import { layout } from '../domain/overlap'
 import { format, visible, move, resize, clamp, snap } from '../domain/time'
 import { EventBlock, type Begin } from './EventBlock'
@@ -10,10 +10,38 @@ interface Props {
   open?: (e: ScheduleEvent) => void
   commit?: (e: ScheduleEvent) => void
   print?: boolean
+  selection?: string[]
+  select?: (id: string) => void
+  duplicate?: (item: ScheduleEvent) => void
+  selecting?: boolean
+  gridHeight?: number
 }
-export function WeeklyGrid({ s, open, commit, print }: Props) {
+export function WeeklyGrid({
+  s,
+  open,
+  commit,
+  print,
+  selection,
+  select,
+  duplicate,
+  selecting,
+  gridHeight,
+}: Props) {
   const { startHour, endHour, timeFormat, density, snapMinutes } = s.settings
-  const hour = print ? Math.min(heights[density], 500 / (endHour - startHour)) : heights[density]
+  const live = !!open && s.settings.showNow !== false
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    if (!live) return
+    setNow(new Date())
+    const timer = setInterval(() => setNow(new Date()), 15000)
+    return () => clearInterval(timer)
+  }, [live])
+  const minuteNow = now.getHours() * 60 + now.getMinutes()
+  const hour = gridHeight
+    ? gridHeight / (endHour - startHour)
+    : print
+      ? Math.min(heights[density], 500 / (endHour - startHour))
+      : heights[density]
   const days = useMemo(() => visible(s.settings), [s.settings])
   const [preview, setPreview] = useState<ScheduleEvent>()
   const cancel = useRef<(() => void) | null>(null)
@@ -23,8 +51,15 @@ export function WeeklyGrid({ s, open, commit, print }: Props) {
   const begin: Begin = useCallback(
     (p, kind, item) => {
       if (p.button !== 0 || !p.isPrimary || !open || !commit) return
+      const modifier = p.ctrlKey || p.metaKey || p.altKey
+      if (kind !== 'create' && selecting && !modifier) {
+        p.stopPropagation()
+        select?.(item.id)
+        return
+      }
       p.stopPropagation()
       p.preventDefault()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       const column = p.currentTarget.closest<HTMLElement>('[data-day]')!
       const columns = Array.from(column.parentElement!.querySelectorAll<HTMLElement>('[data-day]'))
       const x = p.clientX,
@@ -79,12 +114,15 @@ export function WeeklyGrid({ s, open, commit, print }: Props) {
         update(e)
         stop()
         if (!dragging) {
+          if (modifier && kind !== 'create' && select) return select(item.id)
           open!(
             kind === 'create'
               ? { ...item, startMin: clickStart, endMin: Math.min(end, clickStart + 60) }
               : item,
           )
         } else if (kind === 'create') open!(next)
+        else if (modifier && kind === 'move' && duplicate)
+          duplicate({ ...next, id: uid(), seriesId: undefined })
         else if (
           next.day !== item.day ||
           next.startMin !== item.startMin ||
@@ -101,7 +139,7 @@ export function WeeklyGrid({ s, open, commit, print }: Props) {
       window.addEventListener('blur', stop)
       document.addEventListener('pointerleave', stop)
     },
-    [commit, days, end, hour, open, snapMinutes, start],
+    [commit, days, end, hour, open, snapMinutes, start, select, selecting, duplicate],
   )
   const columns = useMemo(
     () =>
@@ -130,7 +168,11 @@ export function WeeklyGrid({ s, open, commit, print }: Props) {
         <Clock3 />
       </div>
       {days.map((d) => (
-        <div key={d} className={'weekday ' + (d === 6 || !d ? 'weekend' : '')}>
+        <div
+          key={d}
+          data-today={(live && d === now.getDay()) || undefined}
+          className={'weekday ' + (d === 6 || !d ? 'weekend' : '')}
+        >
           {weekdays[d]}
         </div>
       ))}
@@ -148,6 +190,7 @@ export function WeeklyGrid({ s, open, commit, print }: Props) {
             className="day"
             key={day}
             data-day={day}
+            data-today={(live && day === now.getDay()) || undefined}
             aria-label={weekdays[day] + '日程'}
             onPointerDown={(p) =>
               begin(p, 'create', {
@@ -160,9 +203,13 @@ export function WeeklyGrid({ s, open, commit, print }: Props) {
               })
             }
           >
+            {live && day === now.getDay() && minuteNow >= start && minuteNow < end && (
+              <div className="now-line" style={{ top: ((minuteNow - start) * hour) / 60 }} />
+            )}
             {items.map(({ event, colIndex, totalColumns }) => (
               <EventBlock
                 key={event.id}
+                selected={selection?.includes(event.id)}
                 s={s}
                 event={event}
                 column={colIndex}
