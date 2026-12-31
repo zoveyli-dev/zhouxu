@@ -60,7 +60,7 @@ function validSchedule(s: WeeklySchedule) {
     date(s.updatedAt) &&
     validSettings(s.settings) &&
     Array.isArray(s.categories) &&
-    s.categories.length >= 8 &&
+    s.categories.length >= 1 &&
     unique(s.categories) &&
     s.categories.every((c) => named(c.name) && color(c.bg) && color(c.border) && color(c.text)) &&
     Array.isArray(s.events) &&

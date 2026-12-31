@@ -1367,3 +1367,13 @@ dialog:has(.proof) {
     padding-inline: 6px;
   }
 }
+.category-fields button {
+  padding: 0 3px;
+  color: var(--muted);
+}
+@media (max-width: 420px) {
+  .category-fields {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

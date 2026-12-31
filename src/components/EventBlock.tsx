@@ -75,12 +75,14 @@ export const EventBlock = memo(function EventBlock({
         {e.title}
       </strong>
       {s.settings.showTime !== false && <small>{time}</small>}
-      {s.settings.showLocation !== false && e.location && height >= 61 && (
-        <span>
-          <MapPin />
-          {e.location}
-        </span>
-      )}
+      {s.settings.showLocation !== false &&
+        e.location &&
+        height >= (s.settings.showTime === false ? 47 : 61) && (
+          <span style={s.settings.showTime === false ? { top: 26 } : undefined}>
+            <MapPin />
+            {e.location}
+          </span>
+        )}
       {begin && !top && <i data-edge="top" aria-label="调整开始时间" />}
       {begin && !bottom && <i data-edge="bottom" aria-label="调整结束时间" />}
     </button>

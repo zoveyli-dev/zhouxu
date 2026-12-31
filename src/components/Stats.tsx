@@ -6,11 +6,12 @@ const duration = (m: number) =>
   [m >= 60 ? Math.floor(m / 60) + '时' : '', m % 60 || !m ? (m % 60) + '分' : ''].join('')
 export function Stats({ s, locate }: { s: WeeklySchedule; locate?: (id: string) => void }) {
   const { categories, total, occupied, daily, conflicts, count, free } = stats(s)
-  const { startHour, endHour } = s.settings
+  const { startHour, endHour, timeFormat } = s.settings
+  const time = (m: number) => format(m, timeFormat)
   return (
     <section className="stats">
       <p className="hint">
-        可见 {daily.length} 天 · {format(startHour * 60)} – {format(endHour * 60)}
+        可见 {daily.length} 天 · {time(startHour * 60)} – {time(endHour * 60)}
       </p>
       <div className="metrics">
         <div>
@@ -56,7 +57,7 @@ export function Stats({ s, locate }: { s: WeeklySchedule; locate?: (id: string) 
           </summary>
           {d.gaps.map(([a, b]) => (
             <p key={a}>
-              {format(a)} – {format(b)} · {duration(b - a)}
+              {time(a)} – {time(b)} · {duration(b - a)}
             </p>
           ))}
           {!d.gaps.length && <p>暂无空闲</p>}
@@ -65,7 +66,7 @@ export function Stats({ s, locate }: { s: WeeklySchedule; locate?: (id: string) 
       {count > 0 && <h3>冲突日程{count > 100 ? '（前 100 对）' : ''}</h3>}
       {conflicts.map(([a, b], i) => (
         <button key={i} onClick={() => locate?.(a.id)}>
-          {weekdays[a.day]} {format(b.startMin)} · {a.title} / {b.title}
+          {weekdays[a.day]} {time(b.startMin)} · {a.title} / {b.title}
         </button>
       ))}
     </section>

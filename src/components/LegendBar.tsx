@@ -69,7 +69,7 @@ export function LegendBar({
               }
             }}
           >
-            <div className="grid grid-cols-2 gap-4">
+            <div className="category-fields grid grid-cols-2 gap-4">
               {draft.map((c, i) => (
                 <div className="check" key={c.id}>
                   <input
@@ -107,9 +107,10 @@ export function LegendBar({
                       setDraft(draft.map((v) => (v === c ? { ...c, name: e.target.value } : v)))
                     }
                   />
-                  {draft.length > 8 && i >= 8 && (
+                  {draft.length > 1 && (
                     <button
                       type="button"
+                      aria-label={'删除分类 ' + c.name}
                       title={'删除分类 ' + c.name}
                       onClick={() => {
                         const next = draft.filter((v) => v.id !== c.id)

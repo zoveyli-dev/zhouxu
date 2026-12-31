@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { versions } from '../storage/localStore'
+import { versions, manualSnapshot } from '../storage/localStore'
 import { validWorkspace } from '../domain/validation'
 import type { WorkspaceData } from '../types/schedule'
 import { download } from '../services/exporter'
@@ -8,8 +8,10 @@ import { History, Download } from 'lucide-react'
 
 export function Versions({
   restore,
+  data,
   close,
 }: {
+  data: WorkspaceData
   restore: (data: WorkspaceData) => void
   close: () => void
 }) {
@@ -19,7 +21,13 @@ export function Versions({
       const data: unknown = JSON.parse(localStorage.getItem(id) ?? '')
       if (validWorkspace(data))
         return (
-          (id.includes('.before.') ? '操作前' : '自动') +
+          (id.includes('.manual.')
+            ? '手动'
+            : id.includes('.conflict.')
+              ? '冲突覆盖前'
+              : id.includes('.before.')
+                ? '操作前'
+                : '自动') +
           ' · ' +
           data.schedules.length +
           ' 套 · ' +
@@ -32,6 +40,22 @@ export function Versions({
     return '无法读取'
   }
   const [error, fail] = useState('')
+  const [message, report] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function capture() {
+    setBusy(true)
+    fail('')
+    report('')
+    try {
+      const id = await manualSnapshot(data)
+      report(items.some((item) => item.id === id) ? '当前内容与最近快照相同' : '已保存当前版本')
+      refresh(versions())
+    } catch {
+      fail('未能保存快照，请清理空间或导出 JSON 备份。')
+    } finally {
+      setBusy(false)
+    }
+  }
   function read(id: string, apply: boolean) {
     try {
       const raw = localStorage.getItem(id)
@@ -55,6 +79,10 @@ export function Versions({
         本机最近 10 个工作区快照。首次修改、间隔 5
         分钟后再次修改及清空、删除、覆盖前自动留存。清除站点数据会一并删除，请定期导出备份。
       </p>
+      <button className="primary my-3" disabled={busy} onClick={capture}>
+        手动保存快照
+      </button>
+      {message && <p role="status">{message}</p>}
       {!items.length && <p className="my-5">暂无历史版本</p>}
       {items.map((v) => (
         <div key={v.id} className="version-row">

@@ -17,7 +17,19 @@ import { OutOfRangeBanner } from './components/OutOfRangeBanner'
 import { Toast } from './components/Toast'
 
 export function App() {
-  const { data, current: s, edit, replace, saved, status, travel, notice, history } = useWorkspace()
+  const {
+    data,
+    current: s,
+    edit,
+    replace,
+    overwrite,
+    reload,
+    saved,
+    status,
+    travel,
+    notice,
+    history,
+  } = useWorkspace()
   const [side, setSide] = useState(() => window.innerWidth > 1000)
   const [modal, setModal] = useState<ScheduleAction | 'versions' | 'export' | 'import'>()
   const [event, setEvent] = useState<ScheduleEvent>()
@@ -118,16 +130,13 @@ export function App() {
       )}
       {status === 'conflict' ? (
         <div role="alert" className="notice no-print">
-          其他标签页已更新，已暂停保存。请先导出本页未保存内容。
+          其他标签页已更新，已暂停保存。覆盖前会先留存最新版本。
           <button className="link" onClick={() => setModal('export')}>
             导出本页
           </button>
-          <button
-            onClick={() => {
-              if (confirm('放弃本页未保存的更改，加载最新数据？')) location.reload()
-            }}
-          >
-            加载最新数据
+          <button onClick={reload}>加载最新数据</button>
+          <button className="red" onClick={async () => report(await overwrite())}>
+            以当前页覆盖
           </button>
         </div>
       ) : status === 'limited' ? (
@@ -189,7 +198,7 @@ export function App() {
       </main>
       {modal &&
         (modal === 'versions' ? (
-          <Versions restore={(data) => replace(data, true)} close={close} />
+          <Versions data={data} restore={(data) => replace(data, true)} close={close} />
         ) : modal === 'export' || modal === 'import' ? (
           <ExportModal
             s={s}

@@ -3,7 +3,7 @@ import { it, expect, afterEach, vi } from 'vitest'
 import { stats } from '../../src/domain/stats'
 import { expand } from '../../src/domain/time'
 import { initial } from '../../src/domain/constants'
-import { key, versions, persist } from '../../src/storage/localStore'
+import { key, versions, persist, overwriteLatest } from '../../src/storage/localStore'
 import { validWorkspace } from '../../src/domain/validation'
 
 afterEach(() => {
@@ -74,4 +74,28 @@ it('无法保存损坏原文时保留主键', () => {
   })
   expect(persist(initial(), { raw }, false)).toBe('failed')
   expect(localStorage.getItem(key)).toBe(raw)
+})
+it('冲突确认后再次变化或快照失败时不覆盖主键', () => {
+  const before = JSON.stringify(initial())
+  localStorage.setItem(key, before)
+  expect(overwriteLatest(initial(), 'stale')).toBe('conflict')
+  expect(versions()).toHaveLength(0)
+  const set = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, v) {
+    if (k !== key) throw new DOMException('full', 'QuotaExceededError')
+    set.call(this, k, v)
+  })
+  expect(() => overwriteLatest(initial(), before)).toThrow()
+  expect(localStorage.getItem(key)).toBe(before)
+})
+it('最少一个有效分类，迁移后不允许悬空引用', () => {
+  const w = initial()
+  const s = w.schedules[0]
+  s.categories = s.categories.slice(0, 1)
+  expect(validWorkspace(w)).toBe(false)
+  s.events = s.events.map((e) => ({ ...e, colorId: s.categories[0].id }))
+  expect(validWorkspace(w)).toBe(true)
+  s.events = []
+  s.categories = []
+  expect(validWorkspace(w)).toBe(false)
 })

@@ -12,7 +12,12 @@ export function load() {
   } catch {
     /* 损坏的文件和禁止读取的浏览器均可继续使用 */
   }
-  return { raw, data: initial(), notice: '本地数据损坏或无法读取，已恢复示例周日程。' }
+  return {
+    raw,
+    data: initial(),
+    notice:
+      '本地数据损坏或无法读取，已恢复示例周日程。可在「管理周日程 → 历史版本」查看已留存的损坏原文。',
+  }
 }
 export function save(data: WorkspaceData) {
   try {
@@ -39,17 +44,20 @@ export function versions() {
   }
 }
 
-function archive(raw: string, corrupt: boolean, forced = false) {
+type Reason = 'auto' | 'before' | 'manual' | 'damaged' | 'conflict'
+function archive(raw: string, reason: Reason) {
+  const corrupt = reason === 'damaged'
   const list = versions().filter((v) => !v.damaged)
-  if (!corrupt && list.length && localStorage.getItem(list[0].id) === raw) return true
+  if (!corrupt && list.length && localStorage.getItem(list[0].id) === raw) return list[0].id
   const id =
-    (corrupt ? damaged : prefix + (forced ? 'before.' : 'auto.')) +
+    (corrupt ? damaged : prefix + reason + '.') +
     Math.max(Date.now(), (versions()[0]?.time ?? 0) + 1)
   while (true) {
     try {
       localStorage.setItem(id, raw)
       break
     } catch (e) {
+      if (reason === 'manual' || reason === 'conflict') throw e
       const oldest = list.pop()
       if (!oldest || !(e instanceof DOMException) || e.name !== 'QuotaExceededError') throw e
       localStorage.removeItem(oldest.id)
@@ -60,7 +68,35 @@ function archive(raw: string, corrupt: boolean, forced = false) {
       .filter((v) => !v.damaged)
       .slice(10))
       localStorage.removeItem(item.id)
-  return true
+  return id
+}
+
+export function withStorageLock<T>(run: () => T): Promise<T> {
+  if (navigator.locks) return navigator.locks.request(key, run)
+  return Promise.resolve().then(run)
+}
+
+export function manualSnapshot(data: WorkspaceData) {
+  return withStorageLock(() => archive(JSON.stringify(data), 'manual'))
+}
+
+// 必须在同一把锁下重新核对用户确认时的版本。即使配额不足也不淘汰冲突快照。
+export function overwriteLatest(data: WorkspaceData, expected: string | null): SaveStatus {
+  const actual = localStorage.getItem(key)
+  if (actual !== expected) return 'conflict'
+  if (actual !== null) {
+    let valid = false
+    try {
+      valid = validWorkspace(JSON.parse(actual))
+    } catch {
+      /* 原文单独留存 */
+    }
+    const id = archive(actual, valid ? 'conflict' : 'damaged')
+    if (localStorage.getItem(id) !== actual) throw Error('快照校验失败')
+  }
+  if (localStorage.getItem(key) !== expected) return 'conflict'
+  localStorage.setItem(key, JSON.stringify(data))
+  return 'saved'
 }
 
 export type SaveStatus = 'pending' | 'saved' | 'conflict' | 'failed' | 'limited'
@@ -84,10 +120,10 @@ export function persist(
         /* 保留原始内容 */
       }
       if (!valid) {
-        if (!archive(old, true)) return 'failed'
+        archive(old, 'damaged')
       } else if (force || Date.now() - (versions().find((v) => !v.damaged)?.time ?? 0) >= 300000) {
         try {
-          limited = !archive(old, false, force)
+          archive(old, force ? 'before' : 'auto')
         } catch {
           limited = true
         }
