@@ -1,0 +1,61 @@
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+@media print {
+  * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+  .app {
+    height: auto;
+    overflow: visible;
+  }
+  .no-print,
+  main,
+  dialog,
+  dialog::backdrop,
+  .scrim {
+    display: none !important;
+  }
+  .print-only {
+    display: block;
+  }
+  .stage {
+    width: 100%;
+    padding: 0;
+  }
+  .stage .week {
+    min-width: 0;
+  }
+  .stage .weekday,
+  .stage .corner {
+    height: 26px;
+  }
+  .stage h2 {
+    font-size: 17px;
+    margin-bottom: 6px;
+  }
+  .stage .event strong {
+    top: 2px;
+    font-size: 11px;
+  }
+  .stage .event.short strong {
+    top: 50%;
+  }
+  .stage .event small {
+    top: 16px;
+    font-size: 10px;
+  }
+  .stage .event span {
+    top: 31px;
+  }
+  .stage .legend,
+  .extras {
+    margin-top: 6px;
+    font-size: 11px;
+  }
+  .extras {
+    break-inside: avoid;
+  }
+}

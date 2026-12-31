@@ -1,0 +1,46 @@
+import { test, expect } from '@playwright/test'
+import { btn, create, current } from './helpers'
+test('AC-07 四个主题、图例命名与显隐', async ({ page: p }) => {
+  await p.goto('/')
+  const colors = new Set<string>()
+  for (const name of ['晴空纸墨', '暖杏手账', '森系薄荷', '静谧暗夜']) {
+    await p.getByLabel('切换主题').click()
+    await btn(p, name).click()
+    colors.add(await p.locator('.board').evaluate((e) => getComputedStyle(e).backgroundColor))
+  }
+  expect(colors.size).toBe(4)
+  await btn(p, '编辑分类').click()
+  await p.getByLabel('分类名称 1').fill('实习')
+  await btn(p, '保存').click()
+  await p.reload()
+  await expect(p.locator('.app')).toHaveAttribute('data-theme', 'night')
+  await expect(p.locator('.board .legend')).toContainText('实习')
+  await p.getByText('视图设置').click()
+  await p.getByLabel('显示图例').uncheck()
+  await expect(p.locator('.board .legend')).toHaveCount(0)
+})
+test('AC-08 待办增删改、进度、折叠、清除已完成与周备注隔离', async ({ page: p }) => {
+  await p.goto('/')
+  await create(p)
+  await btn(p, '收起侧栏').click()
+  await expect(p.locator('aside')).toHaveCount(0)
+  await btn(p, '展开侧栏').click()
+  for (const text of ['运动', '读书']) {
+    await p.getByLabel('新增待办').fill(text)
+    await btn(p, '添加待办').click()
+  }
+  await btn(p, '编辑待办 运动').click()
+  await p.getByLabel('编辑待办内容').fill('游泳')
+  await btn(p, '保存待办').click()
+  await p.getByRole('checkbox', { name: '游泳' }).check()
+  await expect(p.locator('aside small')).toHaveText('1 / 2')
+  await p.getByLabel('周备注').fill('提醒\n带泳镜')
+  await p.reload()
+  await expect(p.getByLabel('周备注')).toHaveValue('提醒\n带泳镜')
+  await btn(p, '清除已完成').click()
+  await expect(p.locator('.todo')).toHaveCount(1)
+  await btn(p, '删除待办 读书').click()
+  expect((await current(p)).todos).toEqual([])
+  await create(p, '另一个')
+  await expect(p.getByLabel('周备注')).toHaveValue('')
+})
