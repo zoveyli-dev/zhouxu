@@ -1,8 +1,18 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Copy, Trash2, Check } from 'lucide-react'
 import type { ScheduleEvent, WeeklySchedule, DayOfWeek } from '../types/schedule'
 import { days, weekdays, uid } from '../domain/constants'
-import { format, parseTime, validSlot } from '../domain/time'
+import {
+  buildEndOptions,
+  buildStartOptions,
+  clamp,
+  format,
+  formatDuration,
+  isOccupied,
+  nextEventAfter,
+  parseTime,
+  validSlot,
+} from '../domain/time'
 import {
   clearEventDraft,
   getKeepDraft,
@@ -13,6 +23,9 @@ import {
   type EventDraft,
 } from '../storage/draftStore'
 import { Modal } from './Modal'
+import { TimeField } from './TimeField'
+
+const QUICK_DURATIONS = [30, 45, 60, 90, 120] as const
 
 interface Props {
   s: WeeklySchedule
@@ -57,6 +70,20 @@ export function EventModal({
     savedDraft && restoreSlot ? savedDraft.start : initialStart,
   )
   const [end, setEnd] = useState(() => (savedDraft && restoreSlot ? savedDraft.end : initialEnd))
+  const [durationMin, setDurationMin] = useState(() => {
+    const a = parseTime(savedDraft && restoreSlot ? savedDraft.start : initialStart)
+    const b = parseTime(savedDraft && restoreSlot ? savedDraft.end : initialEnd)
+    return Number.isFinite(a) && Number.isFinite(b) && b - a >= 15
+      ? b - a
+      : Math.max(15, event.endMin - event.startMin)
+  })
+  const [showAllStart, setShowAllStart] = useState(
+    () =>
+      event.startMin < s.settings.startHour * 60 || event.startMin >= s.settings.endHour * 60,
+  )
+  const [showAllEnd, setShowAllEnd] = useState(
+    () => event.endMin > s.settings.endHour * 60,
+  )
   const [selected, setSelected] = useState<DayOfWeek[]>(() =>
     savedDraft && restoreSlot && savedDraft.selected.length ? savedDraft.selected : [event.day],
   )
@@ -84,9 +111,103 @@ export function EventModal({
     setDraft(event)
     setStart(initialStart)
     setEnd(initialEnd)
+    setDurationMin(Math.max(15, event.endMin - event.startMin))
     setSelected([event.day])
     setLinked(true)
     setError('')
+  }
+  const parsedStart = parseTime(start)
+  const parsedEnd = parseTime(end)
+  const focusDay = (all ? groupDays[0] : selected[0]) ?? event.day
+  const canToggleAll = s.settings.startHour > 0 || s.settings.endHour < 24
+  const nextUp = useMemo(
+    () =>
+      Number.isFinite(parsedStart)
+        ? nextEventAfter(s.events, focusDay, parsedStart, draft.id || undefined)
+        : undefined,
+    [s.events, focusDay, parsedStart, draft.id],
+  )
+  const startOptions = useMemo(() => {
+    const mins = buildStartOptions(
+      s.settings.startHour,
+      s.settings.endHour,
+      s.settings.snapMinutes,
+      showAllStart,
+      parsedStart,
+    )
+    return mins.map((minute) => {
+      const occupied = isOccupied(s.events, focusDay, minute, draft.id || undefined)
+      return {
+        minute,
+        occupied,
+        meta: occupied ? '已有安排' : undefined,
+      }
+    })
+  }, [
+    s.settings.startHour,
+    s.settings.endHour,
+    s.settings.snapMinutes,
+    showAllStart,
+    parsedStart,
+    s.events,
+    focusDay,
+    draft.id,
+  ])
+  const endOptions = useMemo(() => {
+    const mins = buildEndOptions(
+      parsedStart,
+      s.settings.endHour,
+      s.settings.snapMinutes,
+      showAllEnd,
+      parsedEnd,
+      nextUp?.startMin,
+    )
+    const base = Number.isFinite(parsedStart) ? parsedStart : 0
+    return mins.map((minute) => {
+      const dur = formatDuration(minute - base)
+      const fitsNext = nextUp && minute === nextUp.startMin
+      return {
+        minute,
+        highlight: !!fitsNext,
+        meta: fitsNext ? `${dur} · 接上「${nextUp.title}」` : dur,
+      }
+    })
+  }, [
+    parsedStart,
+    s.settings.endHour,
+    s.settings.snapMinutes,
+    showAllEnd,
+    parsedEnd,
+    nextUp,
+  ])
+  function handleStartChange(nextValue: string) {
+    setStart(nextValue)
+    const m = parseTime(nextValue)
+    if (Number.isFinite(m) && m >= 0 && m <= 1425) {
+      setEnd(format(clamp(m + durationMin, m + 15, 1440)))
+    }
+  }
+  function handleStartPick(minute: number) {
+    setStart(format(minute))
+    setEnd(format(clamp(minute + durationMin, minute + 15, 1440)))
+  }
+  function handleEndChange(nextValue: string) {
+    setEnd(nextValue)
+    const m = parseTime(nextValue)
+    if (Number.isFinite(parsedStart) && Number.isFinite(m) && m - parsedStart >= 15) {
+      setDurationMin(m - parsedStart)
+    }
+  }
+  function handleEndPick(minute: number) {
+    setEnd(format(minute))
+    if (Number.isFinite(parsedStart) && minute - parsedStart >= 15) {
+      setDurationMin(minute - parsedStart)
+    }
+  }
+  function applyDuration(minutes: number) {
+    if (!Number.isFinite(parsedStart) || parsedStart + minutes > 1440) return
+    setDurationMin(minutes)
+    setEnd(format(parsedStart + minutes))
   }
   function handleCancel() {
     if (!editing) {
@@ -230,22 +351,63 @@ export function EventModal({
           </label>
         )}
         <div className="grid grid-cols-2 gap-4">
-          {['开始时间', '结束时间'].map((label, i) => (
-            <label key={label}>
-              {label}
-              <input
-                list="times"
-                value={i ? end : start}
-                onChange={(e) => (i ? setEnd : setStart)(e.target.value)}
-              />
-            </label>
-          ))}
+          <TimeField
+            label="开始时间"
+            value={start}
+            timeFormat={s.settings.timeFormat}
+            options={startOptions}
+            showingAll={showAllStart}
+            canToggleAll={canToggleAll}
+            onToggleAll={() => setShowAllStart((v) => !v)}
+            onChange={handleStartChange}
+            onPick={handleStartPick}
+          />
+          <TimeField
+            label="结束时间"
+            value={end}
+            timeFormat={s.settings.timeFormat}
+            options={endOptions}
+            showingAll={showAllEnd}
+            canToggleAll={canToggleAll}
+            onToggleAll={() => setShowAllEnd((v) => !v)}
+            onChange={handleEndChange}
+            onPick={handleEndPick}
+          />
         </div>
-        <datalist id="times">
-          {Array.from({ length: 1440 / s.settings.snapMinutes + 1 }, (_, i) => (
-            <option key={i} value={format(i * s.settings.snapMinutes)} />
-          ))}
-        </datalist>
+        {Number.isFinite(parsedStart) && parsedStart <= 1425 && (
+          <div className="durations" role="group" aria-label="快捷时长">
+            <small>时长</small>
+            {QUICK_DURATIONS.map((mins) => {
+              const disabled = parsedStart + mins > 1440
+              const active = Number.isFinite(parsedEnd) && parsedEnd - parsedStart === mins
+              return (
+                <button
+                  key={mins}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={active}
+                  onClick={() => applyDuration(mins)}
+                >
+                  {formatDuration(mins)}
+                </button>
+              )
+            })}
+            {nextUp &&
+              nextUp.startMin - parsedStart >= 15 &&
+              nextUp.startMin - parsedStart <= 180 &&
+              !QUICK_DURATIONS.includes(
+                (nextUp.startMin - parsedStart) as (typeof QUICK_DURATIONS)[number],
+              ) && (
+                <button
+                  type="button"
+                  aria-pressed={parsedEnd === nextUp.startMin}
+                  onClick={() => applyDuration(nextUp.startMin - parsedStart)}
+                >
+                  至 {format(nextUp.startMin)}
+                </button>
+              )}
+          </div>
+        )}
         <fieldset>
           <legend>分类 · {s.categories.find((c) => c.id === draft.colorId)?.name}</legend>
           <div className="colors flex justify-between">

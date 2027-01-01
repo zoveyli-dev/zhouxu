@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import type { ScheduleEvent, WeeklySchedule, DayOfWeek } from '../types/schedule'
 import { uid } from '../domain/constants'
-import { visible } from '../domain/time'
+import { suggestSlot } from '../domain/time'
 import type { Update } from '../state/useWorkspace'
 import { WeeklyGrid } from './WeeklyGrid'
 import { LegendBar } from './LegendBar'
@@ -199,19 +199,20 @@ export function Board({
             </button>
             <button
               className="link"
-              onClick={() =>
+              onClick={() => {
+                const slot = suggestSlot(s)
                 open(
                   {
                     id: '',
                     title: '',
-                    day: visible(settings)[0],
-                    startMin: settings.startHour * 60,
-                    endMin: settings.startHour * 60 + 60,
+                    day: slot.day,
+                    startMin: slot.startMin,
+                    endMin: slot.endMin,
                     colorId: s.categories[0].id,
                   },
                   false,
                 )
-              }
+              }}
             >
               <Plus />
               添加日程

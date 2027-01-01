@@ -727,6 +727,135 @@ legend {
   padding: 0 6px;
   font-size: 12.5px;
 }
+.time-field {
+  position: relative;
+}
+.time-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 5px;
+}
+.modal .time-input-wrap input {
+  margin-top: 0;
+  padding-right: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.time-toggle {
+  position: absolute;
+  right: 3px;
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  color: var(--muted);
+}
+.time-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+.time-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 25;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px #14244329;
+  overflow: hidden;
+}
+.time-menu {
+  max-height: 216px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.time-option {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.time-option.is-active {
+  background: var(--soft);
+  color: var(--accent);
+}
+.time-option.is-selected {
+  background: var(--wash);
+  color: var(--accent);
+}
+.time-option.is-highlight:not(.is-selected) {
+  background: color-mix(in srgb, var(--wash) 45%, transparent);
+}
+.time-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.time-main strong {
+  font-weight: 600;
+}
+.time-12h {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.time-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.7;
+  flex: none;
+}
+.time-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 450;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+.time-more {
+  width: 100%;
+  min-height: 32px;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--soft);
+}
+.durations {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -6px;
+}
+.durations small {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.durations button {
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.durations button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--wash);
+}
 .choices {
   display: flex;
   gap: 5px;

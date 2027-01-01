@@ -69,3 +69,41 @@ it('新建日程点击遮罩不关闭，取消时按开关决定是否保留草�
   expect((screen.getByLabelText('日程标题') as HTMLInputElement).value).toBe('')
   expect((screen.getByLabelText('取消新建时保留草稿') as HTMLInputElement).checked).toBe(false)
 })
+
+it('智能时间下拉：开始联动结束、结束只列晚于开始且带时长、快捷时长与分层 Esc', async () => {
+  const s = initial().schedules[0]
+  const blank = {
+    id: '',
+    day: 1 as const,
+    startMin: 480,
+    endMin: 540,
+    title: '',
+    colorId: s.categories[0].id,
+  }
+  const close = vi.fn()
+  render(<EventModal event={blank} s={s} close={close} save={vi.fn()} />)
+  const startInput = screen.getByLabelText('开始时间') as HTMLInputElement
+  const endInput = screen.getByLabelText('结束时间') as HTMLInputElement
+
+  await userEvent.click(startInput)
+  const startList = screen.getByRole('listbox', { name: '开始时间列表' })
+  expect(startList.querySelectorAll('[role="option"]').length).toBeGreaterThan(20)
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(close).not.toHaveBeenCalled()
+
+  await userEvent.click(startInput)
+  await userEvent.click(screen.getByRole('option', { name: /13:00/ }))
+  expect(startInput.value).toBe('13:00')
+  expect(endInput.value).toBe('14:00')
+
+  await userEvent.click(endInput)
+  const endList = screen.getByRole('listbox', { name: '结束时间列表' })
+  const endTexts = Array.from(endList.querySelectorAll('strong')).map((el) => el.textContent)
+  expect(endTexts[0]).toBe('13:15')
+  expect(endTexts).not.toContain('13:00')
+  expect(endList.textContent).toContain('接上「产品调研」')
+
+  await userEvent.click(screen.getByRole('button', { name: '1.5小时' }))
+  expect(endInput.value).toBe('14:30')
+})

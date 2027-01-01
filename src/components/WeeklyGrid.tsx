@@ -3,7 +3,7 @@ import { Clock3 } from 'lucide-react'
 import type { WeeklySchedule, ScheduleEvent } from '../types/schedule'
 import { heights, weekdays, uid } from '../domain/constants'
 import { layout } from '../domain/overlap'
-import { format, visible, move, resize, clamp, snap } from '../domain/time'
+import { format, visible, move, resize, clamp, snap, fitClickSlot } from '../domain/time'
 import { EventBlock, type Begin } from './EventBlock'
 interface Props {
   s: WeeklySchedule
@@ -45,6 +45,8 @@ export function WeeklyGrid({
   const days = useMemo(() => visible(s.settings), [s.settings])
   const [preview, setPreview] = useState<ScheduleEvent>()
   const cancel = useRef<(() => void) | null>(null)
+  const eventsRef = useRef(s.events)
+  eventsRef.current = s.events
   useEffect(() => () => cancel.current?.(), [s])
   const start = startHour * 60,
     end = endHour * 60
@@ -117,7 +119,11 @@ export function WeeklyGrid({
           if (modifier && kind !== 'create' && select) return select(item.id)
           open!(
             kind === 'create'
-              ? { ...item, startMin: clickStart, endMin: Math.min(end, clickStart + 60) }
+              ? {
+                  ...item,
+                  startMin: clickStart,
+                  endMin: fitClickSlot(eventsRef.current, item.day, clickStart, end),
+                }
               : item,
           )
         } else if (kind === 'create') open!(next)
