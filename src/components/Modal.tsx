@@ -3,13 +3,16 @@ import { X } from 'lucide-react'
 export function Modal({
   title,
   close,
+  closeOnBackdrop = true,
   children,
 }: {
   title: string
   close: () => void
+  closeOnBackdrop?: boolean
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const backdropDown = useRef(false)
   useEffect(() => {
     const node = ref.current!
     if (node.showModal) node.showModal()
@@ -25,8 +28,12 @@ export function Modal({
         e.preventDefault()
         close()
       }}
+      onPointerDown={(e) => {
+        backdropDown.current = e.target === ref.current
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        if (closeOnBackdrop && backdropDown.current && e.target === ref.current) close()
+        backdropDown.current = false
       }}
     >
       <section className="modal">

@@ -5,6 +5,7 @@ import { Versions } from './components/Versions'
 import type { ScheduleEvent, ScheduleSettings } from './types/schedule'
 import { makeSchedule } from './domain/constants'
 import { append, cloneSchedule, removeCurrent } from './domain/backup'
+import { getKeepDraft, setKeepDraft } from './storage/draftStore'
 import { useWorkspace } from './state/useWorkspace'
 import { HeaderBar, type Action } from './components/HeaderBar'
 import { Toolbar } from './components/Toolbar'
@@ -32,7 +33,17 @@ export function App() {
   } = useWorkspace()
   const [side, setSide] = useState(() => window.innerWidth > 1000)
   const [modal, setModal] = useState<ScheduleAction | 'versions' | 'export' | 'import'>()
-  const [event, setEvent] = useState<ScheduleEvent>()
+  const [eventState, setEventState] = useState<{ event: ScheduleEvent; fromSlot: boolean }>()
+  const event = eventState?.event
+  const openEvent = useCallback(
+    (item: ScheduleEvent, fromSlot = false) => setEventState({ event: item, fromSlot }),
+    [],
+  )
+  const [keepDraft, updateKeepDraft] = useState(getKeepDraft)
+  function toggleKeepDraft(enabled: boolean) {
+    setKeepDraft(enabled)
+    updateKeepDraft(enabled)
+  }
   const [message, report] = useState(notice)
   const dismiss = useCallback(() => report(''), [])
   const [printing, setPrinting] = useState<{
@@ -43,7 +54,7 @@ export function App() {
   }>()
   function close() {
     setModal(undefined)
-    setEvent(undefined)
+    setEventState(undefined)
   }
   function settings(patch: Partial<ScheduleSettings>) {
     edit({ settings: { ...s.settings, ...patch } })
@@ -167,11 +178,20 @@ export function App() {
           change={settings}
           side={side}
           toggle={() => setSide(!side)}
+          keepDraft={keepDraft}
+          onKeepDraftChange={toggleKeepDraft}
         />
       )}
       {!focus && <OutOfRangeBanner s={s} change={settings} />}
       <main>
-        <Board key={s.id} s={s} edit={edit} focus={focus} open={setEvent} report={report} />
+        <Board
+          key={s.id}
+          s={s}
+          edit={edit}
+          focus={focus}
+          open={openEvent}
+          report={report}
+        />
         {!focus && side && (
           <>
             <button className="scrim" aria-label="收起抽屉" onClick={() => setSide(false)} />
@@ -224,10 +244,13 @@ export function App() {
             }}
           />
         ))}
-      {event && (
+      {eventState && (
         <EventModal
           s={s}
-          event={event}
+          event={eventState.event}
+          restoreSlot={!eventState.fromSlot}
+          keepDraft={keepDraft}
+          onKeepDraftChange={toggleKeepDraft}
           close={close}
           save={(events) => {
             edit({ events })

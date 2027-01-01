@@ -3,6 +3,15 @@ import { Copy, Trash2, Check } from 'lucide-react'
 import type { ScheduleEvent, WeeklySchedule, DayOfWeek } from '../types/schedule'
 import { days, weekdays, uid } from '../domain/constants'
 import { format, parseTime, validSlot } from '../domain/time'
+import {
+  clearEventDraft,
+  getKeepDraft,
+  hasDraftContent,
+  loadEventDraft,
+  saveEventDraft,
+  setKeepDraft,
+  type EventDraft,
+} from '../storage/draftStore'
 import { Modal } from './Modal'
 
 interface Props {
@@ -10,24 +19,103 @@ interface Props {
   event: ScheduleEvent
   close: () => void
   save: (events: ScheduleEvent[]) => void
+  keepDraft?: boolean
+  onKeepDraftChange?: (enabled: boolean) => void
+  restoreSlot?: boolean
 }
-export function EventModal({ s, event, close, save }: Props) {
-  const [draft, setDraft] = useState(event)
-  const [start, setStart] = useState(format(event.startMin)),
-    [end, setEnd] = useState(format(event.endMin))
-  const [selected, setSelected] = useState<DayOfWeek[]>([event.day])
+export function EventModal({
+  s,
+  event,
+  close,
+  save,
+  keepDraft,
+  onKeepDraftChange,
+  restoreSlot = true,
+}: Props) {
+  const [localKeepDraft, setLocalKeepDraft] = useState(() => keepDraft ?? getKeepDraft())
+  const keepDraftEnabled = keepDraft ?? localKeepDraft
+  const initialStart = format(event.startMin)
+  const initialEnd = format(event.endMin)
+  const [savedDraft] = useState<EventDraft | null>(() =>
+    !event.id && keepDraftEnabled ? loadEventDraft() : null,
+  )
+  const [restored, setRestored] = useState(() => !!savedDraft)
+  const [draft, setDraft] = useState<ScheduleEvent>(() => {
+    if (!savedDraft) return event
+    const validColor = s.categories.some((c) => c.id === savedDraft.colorId)
+      ? savedDraft.colorId
+      : event.colorId
+    return {
+      ...event,
+      title: savedDraft.title,
+      location: savedDraft.location,
+      notes: savedDraft.notes,
+      colorId: validColor,
+    }
+  })
+  const [start, setStart] = useState(() =>
+    savedDraft && restoreSlot ? savedDraft.start : initialStart,
+  )
+  const [end, setEnd] = useState(() => (savedDraft && restoreSlot ? savedDraft.end : initialEnd))
+  const [selected, setSelected] = useState<DayOfWeek[]>(() =>
+    savedDraft && restoreSlot && savedDraft.selected.length ? savedDraft.selected : [event.day],
+  )
   const [error, setError] = useState('')
   const [groupDays, setGroupDays] = useState<DayOfWeek[]>(() =>
     Array.from(new Set(s.events.filter((e) => e.seriesId === event.seriesId).map((e) => e.day))),
   )
   const [scope, setScope] = useState('one')
-  const [linked, setLinked] = useState(true)
+  const [linked, setLinked] = useState(() => (savedDraft ? savedDraft.linked : true))
   const siblings = draft.seriesId ? s.events.filter((e) => e.seriesId === draft.seriesId) : []
   const all = siblings.length > 1 && scope === 'all'
   const editing = !!draft.id
   const remaining = s.events.filter((e) =>
     all ? e.seriesId !== draft.seriesId : e.id !== draft.id,
   )
+  function toggleKeepDraft(enabled: boolean) {
+    setLocalKeepDraft(enabled)
+    setKeepDraft(enabled)
+    if (!enabled) setRestored(false)
+    onKeepDraftChange?.(enabled)
+  }
+  function resetDraft() {
+    clearEventDraft()
+    setRestored(false)
+    setDraft(event)
+    setStart(initialStart)
+    setEnd(initialEnd)
+    setSelected([event.day])
+    setLinked(true)
+    setError('')
+  }
+  function handleCancel() {
+    if (!editing) {
+      const currentDraft: EventDraft = {
+        title: draft.title,
+        selected,
+        start,
+        end,
+        colorId: draft.colorId,
+        location: draft.location ?? '',
+        notes: draft.notes ?? '',
+        linked,
+      }
+      if (
+        keepDraftEnabled &&
+        hasDraftContent(currentDraft, {
+          day: event.day,
+          start: initialStart,
+          end: initialEnd,
+          colorId: event.colorId,
+        })
+      ) {
+        saveEventDraft(currentDraft)
+      } else {
+        clearEventDraft()
+      }
+    }
+    close()
+  }
   function submit() {
     const startMin = parseTime(start),
       endMin = parseTime(end)
@@ -66,18 +154,27 @@ export function EventModal({ s, event, close, save }: Props) {
       }
       save(s.events.map((e) => (e.id === draft.id ? changed : e)))
     } else {
+      clearEventDraft()
       const seriesId = linked && selected.length > 1 ? uid() : undefined
       save([...s.events, ...selected.map((day) => ({ ...updated, day, id: uid(), seriesId }))])
     }
   }
   return (
-    <Modal title={editing ? '编辑日程' : '新建日程'} close={close}>
+    <Modal title={editing ? '编辑日程' : '新建日程'} close={handleCancel} closeOnBackdrop={false}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
           submit()
         }}
       >
+        {!editing && restored && (
+          <div className="draft-bar" role="status">
+            <span>已恢复上次未保存的草稿</span>
+            <button type="button" className="link" onClick={resetDraft}>
+              清空草稿
+            </button>
+          </div>
+        )}
         <label>
           日程标题
           <input
@@ -184,6 +281,16 @@ export function EventModal({ s, event, close, save }: Props) {
             onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
           />
         </label>
+        {!editing && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={keepDraftEnabled}
+              onChange={(e) => toggleKeepDraft(e.target.checked)}
+            />
+            取消新建时保留草稿
+          </label>
+        )}
         {error && <p role="alert">{error}</p>}
         <footer>
           {editing && (
@@ -212,7 +319,7 @@ export function EventModal({ s, event, close, save }: Props) {
             </>
           )}
           <span className="grow" />
-          <button type="button" onClick={close}>
+          <button type="button" onClick={handleCancel}>
             取消
           </button>
           <button className="primary">保存</button>

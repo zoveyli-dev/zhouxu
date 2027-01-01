@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,12 +26,13 @@ export function Board({
 }: {
   s: WeeklySchedule
   edit: Update
-  open: (e: ScheduleEvent) => void
+  open: (e: ScheduleEvent, fromSlot?: boolean) => void
   focus: boolean
   report: (msg: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [height, resize] = useState(0)
+  const openFromGrid = useCallback((item: ScheduleEvent) => open(item, true), [open])
   const [ids, choose] = useState<string[]>([])
   const [mode, toggle] = useState(false)
   const clipboard = useRef<ScheduleEvent[]>([])
@@ -128,7 +129,7 @@ export function Board({
       <div className="scroller" ref={ref}>
         <WeeklyGrid
           s={s}
-          open={open}
+          open={openFromGrid}
           gridHeight={fit}
           commit={(item) => edit({ events: events.map((e) => (e.id === item.id ? item : e)) })}
           selection={ids}
@@ -199,14 +200,17 @@ export function Board({
             <button
               className="link"
               onClick={() =>
-                open({
-                  id: '',
-                  title: '',
-                  day: visible(settings)[0],
-                  startMin: settings.startHour * 60,
-                  endMin: settings.startHour * 60 + 60,
-                  colorId: s.categories[0].id,
-                })
+                open(
+                  {
+                    id: '',
+                    title: '',
+                    day: visible(settings)[0],
+                    startMin: settings.startHour * 60,
+                    endMin: settings.startHour * 60 + 60,
+                    colorId: s.categories[0].id,
+                  },
+                  false,
+                )
               }
             >
               <Plus />

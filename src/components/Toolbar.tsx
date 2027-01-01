@@ -20,8 +20,18 @@ type Props = {
   side: boolean
   toggle: () => void
   focus?: () => void
+  keepDraft?: boolean
+  onKeepDraftChange?: (enabled: boolean) => void
 }
-export function Toolbar({ settings: s, change, side, toggle, focus }: Props) {
+export function Toolbar({
+  settings: s,
+  change,
+  side,
+  toggle,
+  focus,
+  keepDraft,
+  onKeepDraftChange,
+}: Props) {
   const [error, setError] = useState('')
   useEffect(() => setError(''), [s.startHour, s.endHour])
   function range(startHour: number, endHour: number) {
@@ -172,6 +182,16 @@ export function Toolbar({ settings: s, change, side, toggle, focus }: Props) {
             />
             今天与当前时间线
           </label>
+          {onKeepDraftChange && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={keepDraft !== false}
+                onChange={(e) => onKeepDraftChange(e.target.checked)}
+              />
+              取消新建时保留草稿
+            </label>
+          )}
         </div>
       </details>
       <details className="menu">

@@ -712,6 +712,21 @@ legend {
   gap: 5px;
   margin-top: 6px;
 }
+.draft-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--wash);
+  font-size: 12.5px;
+}
+.draft-bar button {
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 12.5px;
+}
 .choices {
   display: flex;
   gap: 5px;
